@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Telegram Mini App Referral Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.24.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.24.0/firebase-firestore-compat.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center">
+  <div class="bg-white p-6 rounded-xl shadow-lg w-full max-w-md text-center">
+    <h1 class="text-2xl font-bold mb-4">Referral Tracker</h1>
+    <p class="mb-4" id="message">Loading...</p>
+    <div class="mb-4">
+      <button id="copyBtn" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">Copy My Referral Link</button>
+    </div>
+    <p>Your referral count: <span id="refCount">0</span></p>
+  </div>
+
+  <script>
+    // --- Firebase config ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyABdp9WK7eGLwE5nY19jp-nlDlyTuTyMR0",
+      authDomain: "sohojincome-36f1f.firebaseapp.com",
+      projectId: "sohojincome-36f1f",
+      storageBucket: "sohojincome-36f1f.firebasestorage.app",
+      messagingSenderId: "398153090805",
+      appId: "1:398153090805:web:fc8d68130afbc2239be7bc",
+      measurementId: "G-VZ47961SJV"
+    };
+
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    // --- Telegram user info ---
+    const tg = window.Telegram?.WebApp || {};
+    const user = tg.initDataUnsafe?.user;
+    const userId = user ? user.id.toString() : "guest_" + Math.floor(Math.random() * 1000000);
+
+    // --- Get referral from URL ---
+    const urlParams = new URLSearchParams(window.location.search);
+    const referrerId = urlParams.get("ref");
+
+    async function addUserAndReferral() {
+      try {
+        // Add user to DB if not exists
+        const userDoc = db.collection("users").doc(userId);
+        const userSnapshot = await userDoc.get();
+
+        if (!userSnapshot.exists) {
+          await userDoc.set({
+            createdAt: new Date(),
+            referredBy: referrerId || null
+          });
+
+          // Increment referral count for referrer (prevent self-referral)
+          if (referrerId && referrerId !== userId) {
+            const refDoc = db.collection("referrals").doc(referrerId);
+            await refDoc.set({
+              count: firebase.firestore.FieldValue.increment(1)
+            }, { merge: true });
+          }
+        }
+
+        document.getElementById("message").innerText = "Welcome! Your referral link is ready.";
+        updateReferralCount();
+      } catch (error) {
+        console.error(error);
+        document.getElementById("message").innerText = "Error initializing referral system.";
+      }
+    }
+
+    async function updateReferralCount() {
+      const refCountDoc = await db.collection("referrals").doc(userId).get();
+      const count = refCountDoc.exists ? refCountDoc.data().count : 0;
+      document.getElementById("refCount").innerText = count;
+    }
+
+    // Copy referral link button
+    document.getElementById("copyBtn").addEventListener("click", () => {
+      const link = `${window.location.origin}?ref=${userId}`;
+      navigator.clipboard.writeText(link)
+        .then(() => alert("Referral link copied!"))
+        .catch(err => alert("Failed to copy link"));
+    });
+
+    addUserAndReferral();
+  </script>
+</body>
+</html>
